@@ -49,6 +49,19 @@ curl http://127.0.0.1:8071/v1/chat/completions \
 - 요청에 `logit_bias` 객체가 있으면 해당 토큰의 명시적인 값이 프록시 기본값보다 우선합니다. 리스트 형식의 `logit_bias`는 변경하지 않습니다.
 - 다른 엔드포인트는 그대로 전달합니다. `/v1/messages`의 `logit_bias`는 Anthropic 표준 필드가 아니라 Strata 확장 기능이므로, 해당 기능을 지원하는 Strata 서버가 필요합니다.
 
+### Anthropic 호환 엔드포인트
+
+Anthropic 호환 클라이언트도 프록시 주소를 사용하면 `/v1/messages` 요청에 같은 패널티가 적용됩니다.
+
+```bash
+curl http://127.0.0.1:8071/v1/messages \
+  -H 'Content-Type: application/json' \
+  -H 'anthropic-version: 2023-06-01' \
+  -d '{"model":"Qwen3.8FN","max_tokens":512,"messages":[{"role":"user","content":"양자역학을 한국어로 설명해 주세요."}]}'
+```
+
+Anthropic 표준에는 `logit_bias` 필드가 없지만, 이 프록시는 Strata 전용으로 해당 필드를 요청에 추가합니다. Strata control 0.1.70 / 엔진 0.1.69 환경에서 엔진 반영과 일반·스트리밍 응답을 확인했습니다. 다른 Strata 버전에서는 지원 여부를 확인해 주세요.
+
 ## API 키
 
 클라이언트가 보낸 `Authorization: Bearer ...` 헤더는 Strata로 전달됩니다.

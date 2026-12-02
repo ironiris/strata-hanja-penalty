@@ -49,6 +49,19 @@ curl http://127.0.0.1:8071/v1/chat/completions \
 - If a request provides a `logit_bias` object, its explicit token values take precedence over the proxy defaults. List-form `logit_bias` is passed through unchanged.
 - Other endpoints are forwarded without a penalty. `logit_bias` on `/v1/messages` is a Strata extension, not a standard Anthropic field; it requires a Strata server that supports it.
 
+### Anthropic-compatible endpoint
+
+Anthropic-compatible clients can use the proxy address to apply the same penalty to `/v1/messages` requests.
+
+```bash
+curl http://127.0.0.1:8071/v1/messages \
+  -H 'Content-Type: application/json' \
+  -H 'anthropic-version: 2023-06-01' \
+  -d '{"model":"Qwen3.8FN","max_tokens":512,"messages":[{"role":"user","content":"양자역학을 한국어로 설명해 주세요."}]}'
+```
+
+The proxy adds `logit_bias` as a Strata-specific extension; it is not a standard Anthropic field. The engine's handling of the field, plus non-streaming and streaming responses, were checked with Strata control 0.1.70 and engine 0.1.69. Verify support when using a different Strata version.
+
 ## API keys
 
 The proxy forwards the client's `Authorization: Bearer ...` header to Strata.
