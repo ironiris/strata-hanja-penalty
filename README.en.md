@@ -78,13 +78,11 @@ Header forwarding has been checked in the code, but authentication against a key
 
 ## Example measurement
 
-Before the kana penalty was added, one quantum-mechanics request was run for 2,048 output tokens per setting on two V100 32GB GPUs with Strata engine 0.1.69, Qwen3.8 Flash Next IQ4_XS and MTP:
+On two V100 32GB GPUs with Strata engine 0.1.69, Qwen3.8 Flash Next IQ4_XS and MTP, the same quantum-mechanics prompt was run five times per setting, excluding the first run for each. Each request generated 2,048 tokens:
 
 | Setting | Decode speed | Hanja characters in final answer |
 |---|---:|---:|
-| No penalty | 98.1 tokens/s | 4 |
-| -4 penalty | 101.4 tokens/s | 0 |
+| No penalty | 102.6 tokens/s average | 2 |
+| -5 penalty | 102.3 tokens/s average | 0 |
 
-These are single runs, and the second request reused the prompt cache. They do not establish a general performance improvement or guarantee zero Hanja output.
-
-In a later test with `-5` applied to both Hanja and kana, the same prompt was run five times per setting, excluding the first run for each. The four no-penalty runs averaged 102.6 tokens/s and contained two Hanja characters in the final answers; the four `-5` runs averaged 102.3 tokens/s and contained no Hanja or kana. This limited single-prompt test does not guarantee general performance or complete suppression.
+No kana appeared in either group. This limited single-prompt test does not guarantee general performance or complete suppression.
