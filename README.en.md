@@ -2,9 +2,9 @@
 
 English | [한국어](README.md)
 
-An experimental local proxy that reduces unwanted Hanja (CJK ideograph) output in Korean answers from Qwen3.8 Flash Next on Strata. It does not modify the model or the Strata engine.
+An experimental local proxy that reduces unwanted Hanja (CJK ideographs) and Japanese kana in Korean answers from Qwen3.8 Flash Next on Strata. It does not modify the model or the Strata engine.
 
-The proxy finds tokens containing CJK ideographs in a Qwen byte-level BPE vocabulary and adds a default **-4.0** `logit_bias` to eligible OpenAI-compatible chat requests. This discourages the tokens rather than banning them. Streaming responses are forwarded as they arrive.
+The proxy finds tokens containing CJK ideographs or Japanese kana in a Qwen byte-level BPE vocabulary and adds a default **-4.0** `logit_bias` to eligible chat requests. This discourages the tokens rather than banning them. Streaming responses are forwarded as they arrive.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ By default, the proxy listens on `127.0.0.1:8071` and forwards requests to Strat
 | `STRATA_PORT` | `8070` | Strata server port |
 | `PROXY_HOST` | `127.0.0.1` | Proxy listen address |
 | `PROXY_PORT` | `8071` | Proxy listen port |
-| `HANJA_PENALTY` | `-4.0` | Logit bias for Hanja tokens, from -100 to 100 |
+| `HANJA_PENALTY` | `-4.0` | Logit bias for Hanja and Japanese kana tokens, from -100 to 100 |
 
 Example:
 
@@ -78,7 +78,7 @@ Header forwarding has been checked in the code, but authentication against a key
 
 ## Example measurement
 
-On two V100 32GB GPUs with Strata engine 0.1.69, Qwen3.8 Flash Next IQ4_XS and MTP, one quantum-mechanics request was run for 2,048 output tokens per setting:
+Before the kana penalty was added, one quantum-mechanics request was run for 2,048 output tokens per setting on two V100 32GB GPUs with Strata engine 0.1.69, Qwen3.8 Flash Next IQ4_XS and MTP:
 
 | Setting | Decode speed | Hanja characters in final answer |
 |---|---:|---:|

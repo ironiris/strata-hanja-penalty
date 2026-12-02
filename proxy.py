@@ -15,7 +15,9 @@ PENALTY = float(os.environ.get("HANJA_PENALTY", "-4.0"))
 def is_hanja(char):
     cp = ord(char)
     return (0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF
-            or 0xF900 <= cp <= 0xFAFF or 0x20000 <= cp <= 0x323AF)
+            or 0xF900 <= cp <= 0xFAFF or 0x20000 <= cp <= 0x323AF
+            or 0x3040 <= cp <= 0x30FF or 0x31F0 <= cp <= 0x31FF
+            or 0xFF66 <= cp <= 0xFF9F or 0x1B000 <= cp <= 0x1B16F)
 
 
 def make_bias():
