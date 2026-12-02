@@ -23,7 +23,7 @@ export STRATA_TOKENIZER_VOCAB="$HOME/path/to/pack/tokenizer/vocab.json"
 python3 proxy.py
 ```
 
-By default, the proxy listens on `127.0.0.1:8071` and forwards requests to Strata at `127.0.0.1:8070`. Set your OpenAI-compatible client's base URL to `http://127.0.0.1:8071/v1`. Requests sent directly to port 8070 are unaffected.
+By default, the proxy listens on `127.0.0.1:8071` and forwards requests to Strata at `127.0.0.1:8070`. If your Strata server uses a different address or port, configure it using the environment variables below. Set your OpenAI-compatible client's base URL to the configured proxy address with `/v1` appended. Requests sent directly to your existing Strata address do not receive the penalty.
 
 | Environment variable | Default | Description |
 |---|---|---|
@@ -58,7 +58,7 @@ Header forwarding has been checked in the code, but authentication against a key
 ## Limitations and security
 
 - Some characters span multiple byte tokens and may not be detected by decoding tokens individually.
-- The penalty can affect reasoning and tool-call generation as well as the visible answer. Use the original port 8070 when preserving Hanja or source text is important.
+- The penalty can affect reasoning and tool-call generation as well as the visible answer. Use your existing Strata port directly when preserving Hanja or source text is important.
 - Tens of thousands of token IDs are added to each eligible request. Measure the impact on time to first token, decoding throughput and MTP acceptance in your environment.
 - The proxy does not provide its own authentication or TLS. Keep the default loopback binding, or protect any external deployment with separate authentication and TLS.
 - This is not a general-purpose HTTP proxy; the current implementation expects ordinary Content-Length-based requests.
