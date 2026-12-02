@@ -1,0 +1,67 @@
+# Strata Hanja Penalty
+
+English | [한국어](README.md)
+
+An experimental local proxy that reduces unwanted Hanja (CJK ideograph) output in Korean answers from Qwen3.8 Flash Next on Strata. It does not modify the model or the Strata engine.
+
+The proxy finds tokens containing CJK ideographs in a Qwen byte-level BPE vocabulary and adds a default **-4.0** `logit_bias` to eligible OpenAI-compatible chat requests. This discourages the tokens rather than banning them. Streaming responses are forwarded as they arrive.
+
+## Requirements
+
+- Python 3.8 or later; no external Python packages
+- A Strata engine with `logit_bias` support and an OpenAI-compatible chat API
+- The Qwen-style byte-level BPE `vocab.json` that **exactly matches** the running model
+
+Do not use a token list from a different tokenizer. If the model or tokenizer changes, restart the proxy with the matching vocabulary.
+
+## Run
+
+```bash
+export STRATA_TOKENIZER_VOCAB="$HOME/path/to/pack/tokenizer/vocab.json"
+python3 proxy.py
+```
+
+By default, the proxy listens on `127.0.0.1:8071` and forwards requests to Strata at `127.0.0.1:8070`. Set your OpenAI-compatible client's base URL to `http://127.0.0.1:8071/v1`. Requests sent directly to port 8070 are unaffected.
+
+| Environment variable | Default | Description |
+|---|---|---|
+| `STRATA_TOKENIZER_VOCAB` | Required | Path to the model's `vocab.json` |
+| `STRATA_HOST` | `127.0.0.1` | Strata server address |
+| `STRATA_PORT` | `8070` | Strata server port |
+| `PROXY_HOST` | `127.0.0.1` | Proxy listen address |
+| `PROXY_PORT` | `8071` | Proxy listen port |
+| `HANJA_PENALTY` | `-4.0` | Logit bias for Hanja tokens, from -100 to 100 |
+
+Example:
+
+```bash
+curl http://127.0.0.1:8071/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"Qwen3.8FN","messages":[{"role":"user","content":"양자역학을 한국어로 설명해 주세요."}],"max_tokens":512,"stream":true}'
+```
+
+## When the penalty applies
+
+- Only to `/v1/chat/completions` when the latest user message contains Hangul.
+- Requests containing keywords associated with translation, Japanese, Chinese, original text or Hanja are excluded conservatively. This keyword heuristic can misclassify requests.
+- If a request provides a `logit_bias` object, its explicit token values take precedence over the proxy defaults. List-form `logit_bias` is passed through unchanged.
+- Other endpoints are forwarded without a penalty. In particular, Anthropic `/v1/messages` is not modified.
+
+## Limitations and security
+
+- Some characters span multiple byte tokens and may not be detected by decoding tokens individually.
+- The penalty can affect reasoning and tool-call generation as well as the visible answer. Use the original port 8070 when preserving Hanja or source text is important.
+- Tens of thousands of token IDs are added to each eligible request. Measure the impact on time to first token, decoding throughput and MTP acceptance in your environment.
+- The proxy does not provide its own authentication or TLS. Keep the default loopback binding, or protect any external deployment with separate authentication and TLS.
+- This is not a general-purpose HTTP proxy; the current implementation expects ordinary Content-Length-based requests.
+
+## Example measurement
+
+On two V100 32GB GPUs with Strata engine 0.1.69, Qwen3.8 Flash Next IQ4_XS and MTP, one quantum-mechanics request was run for 2,048 output tokens per setting:
+
+| Setting | Decode speed | Hanja characters in final answer |
+|---|---:|---:|
+| No penalty | 98.1 tokens/s | 4 |
+| -4 penalty | 101.4 tokens/s | 0 |
+
+These are single runs, and the second request reused the prompt cache. They do not establish a general performance improvement or guarantee zero Hanja output.

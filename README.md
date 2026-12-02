@@ -1,5 +1,7 @@
 # Strata Hanja Penalty
 
+[English](README.en.md) | 한국어
+
 Strata의 Qwen3.8 Flash Next에서 한국어 답변에 섞이는 한자를 줄이기 위한 실험적인 로컬 프록시입니다. 모델이나 Strata 엔진은 수정하지 않습니다.
 
 Qwen의 byte-level BPE 어휘에서 한자가 포함된 토큰을 찾고 OpenAI 호환 채팅 요청의 `logit_bias`에 기본값 **-4.0**을 추가합니다. 한자를 완전히 금지하지 않으며, 스트리밍 응답을 그대로 전달합니다.
