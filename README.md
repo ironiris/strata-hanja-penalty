@@ -12,6 +12,8 @@ Qwen의 byte-level BPE 어휘에서 한자가 포함된 토큰을 찾고 OpenAI 
 - `logit_bias`를 지원하는 Strata 엔진과 OpenAI 호환 채팅 API
 - 실행 중인 모델과 **정확히 일치하는** Qwen 계열 byte-level BPE `vocab.json`
 
+`vocab.json`은 별도로 다운로드하는 파일이 아닙니다. 일반적인 Strata 모델 팩 설치 시 팩의 `tokenizer/vocab.json`에 함께 들어 있습니다. 사용 중인 서버 설정 JSON의 `tokenizer` 항목에서 토크나이저 디렉터리를 확인한 뒤, 그 안의 `vocab.json` 경로를 지정하세요. 팩의 구성에 따라 해당 파일이 없을 수 있으므로 먼저 확인해 주세요.
+
 다른 토크나이저에는 그대로 사용하지 마세요. 모델이나 토크나이저가 바뀌면 프록시를 해당 어휘로 다시 시작해야 합니다.
 
 ## 실행
