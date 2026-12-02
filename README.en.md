@@ -12,7 +12,7 @@ The proxy finds tokens containing CJK ideographs in a Qwen byte-level BPE vocabu
 - A Strata engine with `logit_bias` support and an OpenAI-compatible chat API
 - The Qwen-style byte-level BPE `vocab.json` that **exactly matches** the running model
 
-You normally do not need a separate download: `vocab.json` is included in the `tokenizer/` directory of a typical installed Strata model pack. Check the `tokenizer` field in your server configuration JSON to find that directory, then point to its `vocab.json`. Pack layouts can vary, so check that the file exists first.
+`vocab.json` is a model tokenizer file, normally provided with the model, so a separate download is usually unnecessary. In Strata, check the `tokenizer` field in your server configuration JSON to find the tokenizer directory, then point to its `vocab.json`. Model file layouts can vary, so check that the file exists first.
 
 Do not use a token list from a different tokenizer. If the model or tokenizer changes, restart the proxy with the matching vocabulary.
 
