@@ -47,6 +47,12 @@ curl http://127.0.0.1:8071/v1/chat/completions \
 - If a request provides a `logit_bias` object, its explicit token values take precedence over the proxy defaults. List-form `logit_bias` is passed through unchanged.
 - Other endpoints are forwarded without a penalty. In particular, Anthropic `/v1/messages` is not modified.
 
+## API keys
+
+The proxy forwards the client's `Authorization: Bearer ...` header to Strata.
+Strata validates the key; the proxy does not provide separate authentication.
+Header forwarding has been checked in the code, but authentication against a key-protected Strata server has not yet been tested.
+
 ## Limitations and security
 
 - Some characters span multiple byte tokens and may not be detected by decoding tokens individually.
