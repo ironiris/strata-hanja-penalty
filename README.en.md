@@ -44,10 +44,10 @@ curl http://127.0.0.1:8071/v1/chat/completions \
 
 ## When the penalty applies
 
-- Only to `/v1/chat/completions` when the latest user message contains Hangul.
+- To `/v1/chat/completions` and the Anthropic-compatible `/v1/messages` when the latest user message contains Hangul.
 - Requests containing keywords associated with translation, Japanese, Chinese, original text or Hanja are excluded conservatively. This keyword heuristic can misclassify requests.
 - If a request provides a `logit_bias` object, its explicit token values take precedence over the proxy defaults. List-form `logit_bias` is passed through unchanged.
-- Other endpoints are forwarded without a penalty. In particular, Anthropic `/v1/messages` is not modified.
+- Other endpoints are forwarded without a penalty. `logit_bias` on `/v1/messages` is a Strata extension, not a standard Anthropic field; it requires a Strata server that supports it.
 
 ## API keys
 

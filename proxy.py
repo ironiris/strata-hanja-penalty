@@ -67,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(413)
                 return
             body = self.rfile.read(length) if length else b""
-            if self.command == "POST" and self.path.split("?")[0] == "/v1/chat/completions":
+            if self.command == "POST" and self.path.split("?")[0] in ("/v1/chat/completions", "/v1/messages"):
                 data = json.loads(body)
                 if isinstance(data, dict) and korean_request(data):
                     existing = data.get("logit_bias", {})

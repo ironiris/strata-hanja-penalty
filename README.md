@@ -44,10 +44,10 @@ curl http://127.0.0.1:8071/v1/chat/completions \
 
 ## 적용 범위
 
-- `/v1/chat/completions`의 마지막 사용자 메시지에 한글이 있을 때 적용합니다.
+- `/v1/chat/completions`와 Anthropic 호환 `/v1/messages`의 마지막 사용자 메시지에 한글이 있을 때 적용합니다.
 - 번역, 일본어, 중국어, 원문, 한자 관련 키워드가 있으면 보수적으로 적용하지 않습니다. 단순 키워드 판별이므로 의도를 정확히 구분하지 못할 수 있습니다.
 - 요청에 `logit_bias` 객체가 있으면 해당 토큰의 명시적인 값이 프록시 기본값보다 우선합니다. 리스트 형식의 `logit_bias`는 변경하지 않습니다.
-- 다른 엔드포인트는 그대로 전달합니다. Anthropic `/v1/messages`에는 패널티가 적용되지 않습니다.
+- 다른 엔드포인트는 그대로 전달합니다. `/v1/messages`의 `logit_bias`는 Anthropic 표준 필드가 아니라 Strata 확장 기능이므로, 해당 기능을 지원하는 Strata 서버가 필요합니다.
 
 ## API 키
 
