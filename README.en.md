@@ -4,7 +4,7 @@ English | [한국어](README.md)
 
 An experimental local proxy that reduces unwanted Hanja (CJK ideographs) and Japanese kana in Korean answers from Qwen3.8 Flash Next on Strata. It does not modify the model or the Strata engine.
 
-The proxy finds tokens containing CJK ideographs or Japanese kana in a Qwen byte-level BPE vocabulary and adds a default **-4.0** `logit_bias` to eligible chat requests. This discourages the tokens rather than banning them. Streaming responses are forwarded as they arrive.
+The proxy finds tokens containing CJK ideographs or Japanese kana in a Qwen byte-level BPE vocabulary and adds a default **-5.0** `logit_bias` to eligible chat requests. This discourages the tokens rather than banning them. Streaming responses are forwarded as they arrive.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ By default, the proxy listens on `127.0.0.1:8071` and forwards requests to Strat
 | `STRATA_PORT` | `8070` | Strata server port |
 | `PROXY_HOST` | `127.0.0.1` | Proxy listen address |
 | `PROXY_PORT` | `8071` | Proxy listen port |
-| `HANJA_PENALTY` | `-4.0` | Logit bias for Hanja and Japanese kana tokens, from -100 to 100 |
+| `HANJA_PENALTY` | `-5.0` | Logit bias for Hanja and Japanese kana tokens, from -100 to 100 |
 
 Example:
 
@@ -86,3 +86,5 @@ Before the kana penalty was added, one quantum-mechanics request was run for 2,0
 | -4 penalty | 101.4 tokens/s | 0 |
 
 These are single runs, and the second request reused the prompt cache. They do not establish a general performance improvement or guarantee zero Hanja output.
+
+In a later test with `-5` applied to both Hanja and kana, the same prompt was run five times per setting, excluding the first run for each. The four no-penalty runs averaged 102.6 tokens/s and contained two Hanja characters in the final answers; the four `-5` runs averaged 102.3 tokens/s and contained no Hanja or kana. This limited single-prompt test does not guarantee general performance or complete suppression.

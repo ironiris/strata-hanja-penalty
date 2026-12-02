@@ -9,7 +9,7 @@ from pathlib import Path
 VOCAB = Path(os.environ["STRATA_TOKENIZER_VOCAB"]).expanduser()
 UPSTREAM = (os.environ.get("STRATA_HOST", "127.0.0.1"), int(os.environ.get("STRATA_PORT", "8070")))
 LISTEN = (os.environ.get("PROXY_HOST", "127.0.0.1"), int(os.environ.get("PROXY_PORT", "8071")))
-PENALTY = float(os.environ.get("HANJA_PENALTY", "-4.0"))
+PENALTY = float(os.environ.get("HANJA_PENALTY", "-5.0"))
 
 
 def is_hanja(char):
