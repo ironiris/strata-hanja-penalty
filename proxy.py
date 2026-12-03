@@ -37,7 +37,11 @@ def find_vocab():
             models = json.load(response).get("data", [])
     except (OSError, ValueError) as exc:
         raise RuntimeError("Cannot query /v1/models; set STRATA_TOKENIZER_VOCAB explicitly") from exc
-    ids = {item.get("id") for item in models if isinstance(item, dict) and isinstance(item.get("id"), str)}
+    ids = {
+        item.get("alias_of") or item["id"]
+        for item in models
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
     if len(ids) != 1:
         raise RuntimeError("Expected exactly one served model; set STRATA_TOKENIZER_VOCAB explicitly")
     model = next(iter(ids))

@@ -70,6 +70,23 @@ class FindVocabTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "No unique"):
                     proxy.find_vocab()
 
+    def test_model_alias_is_not_a_second_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            install = root / "strata" / "install"
+            install.mkdir(parents=True)
+            tokenizer = root / "tokenizer"
+            tokenizer.mkdir()
+            (tokenizer / "vocab.json").write_text("{}")
+            (install / "strata-test.json").write_text(json.dumps({
+                "model_name": "real-model", "aliases": ["alias"], "tokenizer": str(tokenizer),
+            }))
+            models = {"data": [{"id": "real-model"}, {"id": "alias", "alias_of": "real-model"}]}
+            with mock.patch.dict(os.environ, {"XDG_DATA_HOME": tmp}, clear=True), \
+                    mock.patch.object(proxy, "UPSTREAM", ("127.0.0.1", 8070)), \
+                    mock.patch("urllib.request.urlopen", return_value=Response(models)):
+                self.assertEqual(proxy.find_vocab(), (tokenizer / "vocab.json").resolve())
+
 
 if __name__ == "__main__":
     unittest.main()
