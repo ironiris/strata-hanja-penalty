@@ -23,7 +23,7 @@ In principle, engines supporting per-token `logit_bias` on OpenAI-compatible `/v
 - **Tested with real requests:** Strata and 1Cat-vLLM. The tested 1Cat-vLLM rejected `logit_bias` with speculative decoding enabled, so it was tested with speculation disabled.
 - **Documentation checked:** support is described in [vLLM's change history](https://github.com/vllm-project/vllm/pull/67061) and the [SGLang documentation](https://docs.sglang.io/docs/basic_usage/openai_api_completions#logit-bias-support). Not every engine and version combination has been tested with this proxy.
 
-Tokenizer auto-detection currently supports only local Strata configuration. Set `STRATA_TOKENIZER_VOCAB` explicitly for other engines or remote servers. `/v1/messages` relies on a Strata-specific extension and requires separate verification with other engines.
+Tokenizer auto-detection currently supports only local Strata configuration. Set `LLM_SERVER_TOKENIZER_VOCAB` explicitly for other engines or remote servers. `/v1/messages` relies on a Strata-specific extension and requires separate verification with other engines.
 
 ## Run
 
@@ -34,7 +34,7 @@ python3 proxy.py
 If detection fails or the server is remote, specify the path explicitly:
 
 ```bash
-export STRATA_TOKENIZER_VOCAB="$HOME/path/to/pack/tokenizer/vocab.json"
+export LLM_SERVER_TOKENIZER_VOCAB="$HOME/path/to/pack/tokenizer/vocab.json"
 python3 proxy.py
 ```
 
@@ -42,13 +42,15 @@ By default, the proxy listens on `127.0.0.1:8071` and forwards requests to Strat
 
 | Environment variable | Default | Description |
 |---|---|---|
-| `STRATA_TOKENIZER_VOCAB` | Auto-detect | Model `vocab.json` path; overrides detection |
-| `STRATA_API_KEY` | None | API key used to query the model list during detection |
-| `STRATA_HOST` | `127.0.0.1` | Strata server address |
-| `STRATA_PORT` | `8070` | Strata server port |
+| `LLM_SERVER_TOKENIZER_VOCAB` | Auto-detect | Model `vocab.json` path; overrides detection |
+| `LLM_SERVER_API_KEY` | None | API key used to query the model list during detection |
+| `LLM_SERVER_HOST` | `127.0.0.1` | Upstream LLM server address |
+| `LLM_SERVER_PORT` | `8070` | Upstream LLM server port |
 | `PROXY_HOST` | `127.0.0.1` | Proxy listen address |
 | `PROXY_PORT` | `8071` | Proxy listen port |
 | `HANJA_PENALTY` | `-5.0` | Logit bias for Hanja and Japanese kana tokens, from -100 to 100 |
+
+The older `STRATA_TOKENIZER_VOCAB`, `STRATA_API_KEY`, `STRATA_HOST` and `STRATA_PORT` names remain supported. If both names are set, `LLM_SERVER_*` takes precedence.
 
 Example:
 
@@ -80,12 +82,14 @@ The proxy adds `logit_bias` as a Strata-specific extension; it is not a standard
 
 ## API keys
 
-The proxy forwards the client's `Authorization: Bearer ...` header to Strata.
-Strata validates the key; the proxy does not provide separate authentication.
+The proxy forwards the client's `Authorization: Bearer ...` header to the upstream LLM server.
+`LLM_SERVER_API_KEY` is used only to query the model list during startup and is not automatically added to client requests. Clients must send their own authentication headers.
+The upstream server validates the key; the proxy does not provide separate authentication.
 Header forwarding has been checked in the code, but authentication against a key-protected Strata server has not yet been tested.
 
 ## Limitations and security
 
+- Connection failures return JSON with `502` / `upstream_connection_error`, timeouts return `504` / `upstream_timeout`, and internal failures return `500` / `proxy_error`. Errors include only the configured upstream host and port, never the API key. The response timeout is 600 seconds. Upstream HTTP errors are passed through unchanged. After streaming begins, the HTTP status cannot be changed; the connection is closed on failure.
 - Some characters span multiple byte tokens and may not be detected by decoding tokens individually.
 - The penalty can affect reasoning and tool-call generation as well as the visible answer. Use your existing Strata port directly when preserving Hanja or source text is important.
 - Tens of thousands of token IDs are added to each eligible request. Measure the impact on time to first token, decoding throughput and MTP acceptance in your environment.

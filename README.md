@@ -23,7 +23,7 @@ Qwen의 byte-level BPE 어휘에서 한자 또는 일본어 가나가 포함된 
 - **실제 요청 테스트:** Strata와 1Cat-vLLM. 테스트한 1Cat-vLLM은 투기 디코딩을 켜면 `logit_bias`를 거부하여 끈 상태에서 확인했습니다.
 - **문서 확인:** [vLLM](https://github.com/vllm-project/vllm/pull/67061)과 [SGLang](https://docs.sglang.io/docs/basic_usage/openai_api_completions#logit-bias-support)은 관련 지원을 문서 또는 변경 이력에서 확인했습니다. 해당 엔진·버전의 조합을 이 프록시로 모두 실측한 것은 아닙니다.
 
-토크나이저 자동 감지는 현재 로컬 Strata 설정만 지원합니다. 다른 엔진이나 원격 서버는 `STRATA_TOKENIZER_VOCAB`을 직접 지정하세요. `/v1/messages` 지원은 Strata 전용 확장에 의존하므로 다른 엔진에서는 별도 확인이 필요합니다.
+토크나이저 자동 감지는 현재 로컬 Strata 설정만 지원합니다. 다른 엔진이나 원격 서버는 `LLM_SERVER_TOKENIZER_VOCAB`을 직접 지정하세요. `/v1/messages` 지원은 Strata 전용 확장에 의존하므로 다른 엔진에서는 별도 확인이 필요합니다.
 
 ## 실행
 
@@ -34,7 +34,7 @@ python3 proxy.py
 자동 감지가 실패하거나 원격 서버를 쓰는 경우에는 직접 지정합니다.
 
 ```bash
-export STRATA_TOKENIZER_VOCAB="$HOME/path/to/pack/tokenizer/vocab.json"
+export LLM_SERVER_TOKENIZER_VOCAB="$HOME/path/to/pack/tokenizer/vocab.json"
 python3 proxy.py
 ```
 
@@ -42,13 +42,15 @@ python3 proxy.py
 
 | 환경변수 | 기본값 | 설명 |
 |---|---|---|
-| `STRATA_TOKENIZER_VOCAB` | 자동 감지 | 모델의 `vocab.json` 경로; 지정하면 자동 감지보다 우선 |
-| `STRATA_API_KEY` | 없음 | 자동 감지 시 모델 목록 조회에 사용할 API 키 |
-| `STRATA_HOST` | `127.0.0.1` | Strata 서버 주소 |
-| `STRATA_PORT` | `8070` | Strata 서버 포트 |
+| `LLM_SERVER_TOKENIZER_VOCAB` | 자동 감지 | 모델의 `vocab.json` 경로; 지정하면 자동 감지보다 우선 |
+| `LLM_SERVER_API_KEY` | 없음 | 자동 감지 시 모델 목록 조회에 사용할 API 키 |
+| `LLM_SERVER_HOST` | `127.0.0.1` | 업스트림 LLM 서버 주소 |
+| `LLM_SERVER_PORT` | `8070` | 업스트림 LLM 서버 포트 |
 | `PROXY_HOST` | `127.0.0.1` | 프록시 수신 주소 |
 | `PROXY_PORT` | `8071` | 프록시 수신 포트 |
 | `HANJA_PENALTY` | `-5.0` | 한자와 일본어 가나 토큰 로짓 편향, -100~100 |
+
+기존 `STRATA_TOKENIZER_VOCAB`, `STRATA_API_KEY`, `STRATA_HOST`, `STRATA_PORT`도 호환됩니다. 두 이름이 모두 설정되면 `LLM_SERVER_*`가 우선합니다.
 
 예시:
 
@@ -80,12 +82,14 @@ Anthropic 표준에는 `logit_bias` 필드가 없지만, 이 프록시는 Strata
 
 ## API 키
 
-클라이언트가 보낸 `Authorization: Bearer ...` 헤더는 Strata로 전달됩니다.
-키 검증은 Strata가 담당하며, 프록시에는 별도 인증 기능이 없습니다.
+클라이언트가 보낸 `Authorization: Bearer ...` 헤더는 업스트림 LLM 서버로 전달됩니다.
+`LLM_SERVER_API_KEY`는 시작 시 모델 목록 자동 감지에만 사용하며, 클라이언트 요청에 자동으로 넣지 않습니다. 클라이언트는 필요한 인증 헤더를 직접 보내야 합니다.
+키 검증은 업스트림 서버가 담당하며, 프록시에는 별도 인증 기능이 없습니다.
 코드에서 헤더 전달은 확인했지만, API 키가 설정된 Strata에서 실제 인증 테스트는 아직 하지 않았습니다.
 
 ## 한계와 보안
 
+- 업스트림 연결 실패는 `502` / `upstream_connection_error`, 응답 시간 초과는 `504` / `upstream_timeout`, 프록시 내부 오류는 `500` / `proxy_error` JSON으로 반환합니다. 오류에는 설정된 호스트와 포트만 표시하며 API 키는 포함하지 않습니다. 응답 대기 제한은 600초입니다. 업스트림이 반환한 HTTP 오류는 그대로 전달합니다. 스트리밍이 시작된 뒤 오류가 발생하면 HTTP 상태를 바꿀 수 없으므로 연결이 종료됩니다.
 - 일부 문자가 여러 바이트 토큰으로 나뉘면 단일 토큰 디코딩으로는 잡지 못할 수 있습니다.
 - 패널티는 응답 본문만이 아니라 추론과 도구 호출 생성에도 영향을 줄 수 있습니다. 한자·원문 보존이 중요한 요청은 프록시를 거치지 않고 기존 Strata의 포트를 사용하세요.
 - 요청마다 수만 개 토큰 ID가 전달됩니다. 응답 시작 시간과 디코딩 속도, MTP 수락률의 영향은 환경에 따라 측정해야 합니다.

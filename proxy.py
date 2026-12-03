@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Optional Korean-output proxy for Strata; upstream remains unchanged."""
+"""Optional Korean-output proxy for an OpenAI-compatible LLM server."""
 import http.client
 import json
 import os
+import socket
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-UPSTREAM = (os.environ.get("STRATA_HOST", "127.0.0.1"), int(os.environ.get("STRATA_PORT", "8070")))
+def env_value(name, legacy, default=""):
+    return os.environ.get(name, os.environ.get(legacy, default))
+
+
+UPSTREAM = (env_value("LLM_SERVER_HOST", "STRATA_HOST", "127.0.0.1"),
+            int(env_value("LLM_SERVER_PORT", "STRATA_PORT", "8070")))
 LISTEN = (os.environ.get("PROXY_HOST", "127.0.0.1"), int(os.environ.get("PROXY_PORT", "8071")))
 PENALTY = float(os.environ.get("HANJA_PENALTY", "-5.0"))
 
@@ -21,29 +27,30 @@ def is_hanja(char):
 
 
 def find_vocab():
-    explicit = os.environ.get("STRATA_TOKENIZER_VOCAB")
+    explicit = env_value("LLM_SERVER_TOKENIZER_VOCAB", "STRATA_TOKENIZER_VOCAB")
     if explicit:
         return Path(explicit).expanduser()
     if UPSTREAM[0] not in ("127.0.0.1", "localhost", "::1"):
-        raise RuntimeError("Remote server: set STRATA_TOKENIZER_VOCAB explicitly")
+        raise RuntimeError("Remote server: set LLM_SERVER_TOKENIZER_VOCAB explicitly")
     url = f"http://{UPSTREAM[0]}:{UPSTREAM[1]}/v1/models"
     if UPSTREAM[0] == "::1":
         url = f"http://[::1]:{UPSTREAM[1]}/v1/models"
     request = urllib.request.Request(url)
-    if os.environ.get("STRATA_API_KEY"):
-        request.add_header("Authorization", "Bearer " + os.environ["STRATA_API_KEY"])
+    api_key = env_value("LLM_SERVER_API_KEY", "STRATA_API_KEY")
+    if api_key:
+        request.add_header("Authorization", "Bearer " + api_key)
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             models = json.load(response).get("data", [])
     except (OSError, ValueError) as exc:
-        raise RuntimeError("Cannot query /v1/models; set STRATA_TOKENIZER_VOCAB explicitly") from exc
+        raise RuntimeError("Cannot query /v1/models; set LLM_SERVER_TOKENIZER_VOCAB explicitly") from exc
     ids = {
         item.get("alias_of") or item["id"]
         for item in models
         if isinstance(item, dict) and isinstance(item.get("id"), str)
     }
     if len(ids) != 1:
-        raise RuntimeError("Expected exactly one served model; set STRATA_TOKENIZER_VOCAB explicitly")
+        raise RuntimeError("Expected exactly one served model; set LLM_SERVER_TOKENIZER_VOCAB explicitly")
     model = next(iter(ids))
     config_dir = Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser() / "strata" / "install"
     candidates = set()
@@ -65,7 +72,7 @@ def find_vocab():
         except (OSError, ValueError, TypeError):
             continue
     if len(candidates) != 1:
-        raise RuntimeError("No unique matching Strata tokenizer; set STRATA_TOKENIZER_VOCAB explicitly")
+        raise RuntimeError("No unique matching Strata tokenizer; set LLM_SERVER_TOKENIZER_VOCAB explicitly")
     return candidates.pop()
 
 
@@ -111,7 +118,24 @@ def korean_request(body):
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
+    def json_error(self, status, kind, message):
+        payload = json.dumps({
+            "error": {
+                "type": kind,
+                "message": message,
+                "upstream": f"{UPSTREAM[0]}:{UPSTREAM[1]}",
+            }
+        }, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(payload)
+        self.close_connection = True
+
     def proxy(self):
+        response_started = False
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if length < 0 or length > 32 * 1024 * 1024:
@@ -138,17 +162,34 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header(key, value)
             self.send_header("Connection", "close")
             self.end_headers()
+            response_started = True
             self.close_connection = True
             while chunk := response.read1(65536):
                 self.wfile.write(chunk)
                 self.wfile.flush()
             conn.close()
-        except (BrokenPipeError, ConnectionResetError):
+        except BrokenPipeError:
             self.close_connection = True
         except (ValueError, json.JSONDecodeError):
-            self.send_error(400, "Invalid request")
-        except OSError:
-            self.send_error(502, "Strata upstream unavailable")
+            if response_started:
+                self.close_connection = True
+            else:
+                self.json_error(400, "invalid_request", "요청 형식이 올바르지 않습니다.")
+        except (socket.timeout, TimeoutError):
+            if response_started:
+                self.close_connection = True
+            else:
+                self.json_error(504, "upstream_timeout", "설정된 업스트림 LLM 서버의 응답 시간이 초과됐습니다.")
+        except (OSError, http.client.HTTPException):
+            if response_started:
+                self.close_connection = True
+            else:
+                self.json_error(502, "upstream_connection_error", "설정된 업스트림 LLM 서버에 연결할 수 없습니다.")
+        except Exception:
+            if response_started:
+                self.close_connection = True
+            else:
+                self.json_error(500, "proxy_error", "프록시 내부에서 오류가 발생했습니다.")
 
     do_GET = proxy
     do_POST = proxy
