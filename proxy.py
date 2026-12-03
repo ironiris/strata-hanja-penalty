@@ -3,10 +3,10 @@
 import http.client
 import json
 import os
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VOCAB = Path(os.environ["STRATA_TOKENIZER_VOCAB"]).expanduser()
 UPSTREAM = (os.environ.get("STRATA_HOST", "127.0.0.1"), int(os.environ.get("STRATA_PORT", "8070")))
 LISTEN = (os.environ.get("PROXY_HOST", "127.0.0.1"), int(os.environ.get("PROXY_PORT", "8071")))
 PENALTY = float(os.environ.get("HANJA_PENALTY", "-5.0"))
@@ -20,8 +20,53 @@ def is_hanja(char):
             or 0xFF66 <= cp <= 0xFF9F or 0x1B000 <= cp <= 0x1B16F)
 
 
-def make_bias():
-    vocab = json.loads(VOCAB.read_text())
+def find_vocab():
+    explicit = os.environ.get("STRATA_TOKENIZER_VOCAB")
+    if explicit:
+        return Path(explicit).expanduser()
+    if UPSTREAM[0] not in ("127.0.0.1", "localhost", "::1"):
+        raise RuntimeError("Remote server: set STRATA_TOKENIZER_VOCAB explicitly")
+    url = f"http://{UPSTREAM[0]}:{UPSTREAM[1]}/v1/models"
+    if UPSTREAM[0] == "::1":
+        url = f"http://[::1]:{UPSTREAM[1]}/v1/models"
+    request = urllib.request.Request(url)
+    if os.environ.get("STRATA_API_KEY"):
+        request.add_header("Authorization", "Bearer " + os.environ["STRATA_API_KEY"])
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            models = json.load(response).get("data", [])
+    except (OSError, ValueError) as exc:
+        raise RuntimeError("Cannot query /v1/models; set STRATA_TOKENIZER_VOCAB explicitly") from exc
+    ids = {item.get("id") for item in models if isinstance(item, dict) and isinstance(item.get("id"), str)}
+    if len(ids) != 1:
+        raise RuntimeError("Expected exactly one served model; set STRATA_TOKENIZER_VOCAB explicitly")
+    model = next(iter(ids))
+    config_dir = Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser() / "strata" / "install"
+    candidates = set()
+    for path in config_dir.glob("strata-*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            aliases = data.get("aliases", [])
+            names = {data.get("model_name")}
+            if isinstance(aliases, list):
+                names.update(a for a in aliases if isinstance(a, str))
+            if model not in names or not isinstance(data.get("tokenizer"), str):
+                continue
+            tokenizer = Path(data["tokenizer"]).expanduser()
+            if not tokenizer.is_absolute():
+                tokenizer = path.parent / tokenizer
+            vocab = (tokenizer / "vocab.json").resolve()
+            if vocab.is_file():
+                candidates.add(vocab)
+        except (OSError, ValueError, TypeError):
+            continue
+    if len(candidates) != 1:
+        raise RuntimeError("No unique matching Strata tokenizer; set STRATA_TOKENIZER_VOCAB explicitly")
+    return candidates.pop()
+
+
+def make_bias(vocab_path):
+    vocab = json.loads(vocab_path.read_text(encoding="utf-8"))
     byte_values = list(range(33, 127)) + list(range(161, 173)) + list(range(174, 256))
     codepoints = byte_values[:]
     for value in range(256):
@@ -40,7 +85,7 @@ def make_bias():
     return bias
 
 
-BIAS = make_bias()
+BIAS = {}
 
 
 def korean_request(body):
@@ -106,5 +151,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    BIAS = make_bias(find_vocab())
     print(f"Strata Hanja proxy: {len(BIAS)} token penalties; {LISTEN[0]}:{LISTEN[1]}", flush=True)
     ThreadingHTTPServer(LISTEN, Handler).serve_forever()

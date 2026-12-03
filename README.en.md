@@ -2,21 +2,36 @@
 
 English | [한국어](README.md)
 
-An experimental local proxy that reduces unwanted Hanja (CJK ideographs) and Japanese kana in Korean answers from Qwen3.8 Flash Next on Strata. It does not modify the model or the Strata engine.
+An experimental local proxy that reduces unwanted Hanja (CJK ideographs) and Japanese kana in Korean answers. It does not modify the model or serving engine.
 
 The proxy finds tokens containing CJK ideographs or Japanese kana in a Qwen byte-level BPE vocabulary and adds a default **-5.0** `logit_bias` to eligible chat requests. This discourages the tokens rather than banning them. Streaming responses are forwarded as they arrive.
 
 ## Requirements
 
 - Python 3.8 or later; no external Python packages
-- A Strata engine with `logit_bias` support and an OpenAI-compatible chat API
+- A serving engine with `logit_bias` support on its OpenAI-compatible chat API
 - The Qwen-style byte-level BPE `vocab.json` that **exactly matches** the running model
 
-`vocab.json` is a model tokenizer file, normally provided with the model, so a separate download is usually unnecessary. In Strata, check the `tokenizer` field in your server configuration JSON to find the tokenizer directory, then point to its `vocab.json`. Model file layouts can vary, so check that the file exists first.
+`vocab.json` is a model tokenizer file normally provided with the model. Without an explicit path, the proxy queries the local server's `/v1/models` and looks for the matching `tokenizer` path in installed Strata settings. If none or multiple candidates are found, it stops instead of guessing; set the path explicitly in that case. Hugging Face caches and engine processes are not searched. Automatic detection is limited to local servers with one model.
 
 Do not use a token list from a different tokenizer. If the model or tokenizer changes, restart the proxy with the matching vocabulary.
 
+## Serving engine compatibility
+
+In principle, engines supporting per-token `logit_bias` on OpenAI-compatible `/v1/chat/completions` can be used. The tokenizer must match the running model and the engine must accept the request size and number of tokens. Support can vary with the engine version and speculative decoding configuration.
+
+- **Tested with real requests:** Strata and 1Cat-vLLM. The tested 1Cat-vLLM rejected `logit_bias` with speculative decoding enabled, so it was tested with speculation disabled.
+- **Documentation checked:** support is described in [vLLM's change history](https://github.com/vllm-project/vllm/pull/67061) and the [SGLang documentation](https://docs.sglang.io/docs/basic_usage/openai_api_completions#logit-bias-support). Not every engine and version combination has been tested with this proxy.
+
+Tokenizer auto-detection currently supports only local Strata configuration. Set `STRATA_TOKENIZER_VOCAB` explicitly for other engines or remote servers. `/v1/messages` relies on a Strata-specific extension and requires separate verification with other engines.
+
 ## Run
+
+```bash
+python3 proxy.py
+```
+
+If detection fails or the server is remote, specify the path explicitly:
 
 ```bash
 export STRATA_TOKENIZER_VOCAB="$HOME/path/to/pack/tokenizer/vocab.json"
@@ -27,7 +42,8 @@ By default, the proxy listens on `127.0.0.1:8071` and forwards requests to Strat
 
 | Environment variable | Default | Description |
 |---|---|---|
-| `STRATA_TOKENIZER_VOCAB` | Required | Path to the model's `vocab.json` |
+| `STRATA_TOKENIZER_VOCAB` | Auto-detect | Model `vocab.json` path; overrides detection |
+| `STRATA_API_KEY` | None | API key used to query the model list during detection |
 | `STRATA_HOST` | `127.0.0.1` | Strata server address |
 | `STRATA_PORT` | `8070` | Strata server port |
 | `PROXY_HOST` | `127.0.0.1` | Proxy listen address |

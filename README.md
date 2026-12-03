@@ -2,21 +2,36 @@
 
 [English](README.en.md) | 한국어
 
-Strata의 Qwen3.8 Flash Next에서 한국어 답변에 섞이는 한자와 일본어 가나를 줄이기 위한 실험적인 로컬 프록시입니다. 모델이나 Strata 엔진은 수정하지 않습니다.
+한국어 답변에 섞이는 한자와 일본어 가나를 줄이기 위한 실험적인 로컬 프록시입니다. 모델이나 서빙 엔진은 수정하지 않습니다.
 
 Qwen의 byte-level BPE 어휘에서 한자 또는 일본어 가나가 포함된 토큰을 찾고 채팅 요청의 `logit_bias`에 기본값 **-5.0**을 추가합니다. 이 문자들을 완전히 금지하지 않으며, 스트리밍 응답을 그대로 전달합니다.
 
 ## 요구사항
 
 - Python 3.8 이상, 외부 Python 패키지 불필요
-- `logit_bias`를 지원하는 Strata 엔진과 OpenAI 호환 채팅 API
+- OpenAI 호환 채팅 API에서 `logit_bias`를 지원하는 서빙 엔진
 - 실행 중인 모델과 **정확히 일치하는** Qwen 계열 byte-level BPE `vocab.json`
 
-`vocab.json`은 모델의 토크나이저 파일입니다. 보통 모델을 준비할 때 함께 제공되므로 별도로 다운로드할 필요가 없습니다. Strata에서는 사용 중인 서버 설정 JSON의 `tokenizer` 항목에서 토크나이저 디렉터리를 확인한 뒤, 그 안의 `vocab.json` 경로를 지정하세요. 모델 파일 구성에 따라 해당 파일이 없을 수 있으므로 먼저 확인해 주세요.
+`vocab.json`은 모델의 토크나이저 파일입니다. 보통 모델을 준비할 때 함께 제공되므로 별도로 다운로드할 필요가 없습니다. 환경변수를 지정하지 않으면 로컬 서버의 `/v1/models`에서 모델명을 확인하고, Strata 설치 설정의 `tokenizer` 항목에서 일치하는 파일을 찾습니다. 결과가 없거나 여러 개인 경우 임의로 선택하지 않고 종료하므로 직접 경로를 지정하세요. Hugging Face 캐시나 엔진 프로세스는 검색하지 않습니다. 자동 감지는 로컬 서버와 단일 모델만 지원합니다.
 
 다른 토크나이저에는 그대로 사용하지 마세요. 모델이나 토크나이저가 바뀌면 프록시를 해당 어휘로 다시 시작해야 합니다.
 
+## 서빙 엔진 호환성
+
+원칙적으로 OpenAI 호환 `/v1/chat/completions`에서 토큰 ID별 `logit_bias`를 지원하는 엔진이면 사용할 수 있습니다. 실행 중인 모델과 일치하는 토크나이저, 충분한 요청 크기 및 토큰 수 제한이 필요하며 엔진 버전과 투기 디코딩 설정에 따라 지원 여부가 달라질 수 있습니다.
+
+- **실제 요청 테스트:** Strata와 1Cat-vLLM. 테스트한 1Cat-vLLM은 투기 디코딩을 켜면 `logit_bias`를 거부하여 끈 상태에서 확인했습니다.
+- **문서 확인:** [vLLM](https://github.com/vllm-project/vllm/pull/67061)과 [SGLang](https://docs.sglang.io/docs/basic_usage/openai_api_completions#logit-bias-support)은 관련 지원을 문서 또는 변경 이력에서 확인했습니다. 해당 엔진·버전의 조합을 이 프록시로 모두 실측한 것은 아닙니다.
+
+토크나이저 자동 감지는 현재 로컬 Strata 설정만 지원합니다. 다른 엔진이나 원격 서버는 `STRATA_TOKENIZER_VOCAB`을 직접 지정하세요. `/v1/messages` 지원은 Strata 전용 확장에 의존하므로 다른 엔진에서는 별도 확인이 필요합니다.
+
 ## 실행
+
+```bash
+python3 proxy.py
+```
+
+자동 감지가 실패하거나 원격 서버를 쓰는 경우에는 직접 지정합니다.
 
 ```bash
 export STRATA_TOKENIZER_VOCAB="$HOME/path/to/pack/tokenizer/vocab.json"
@@ -27,7 +42,8 @@ python3 proxy.py
 
 | 환경변수 | 기본값 | 설명 |
 |---|---|---|
-| `STRATA_TOKENIZER_VOCAB` | 필수 | 모델의 `vocab.json` 경로 |
+| `STRATA_TOKENIZER_VOCAB` | 자동 감지 | 모델의 `vocab.json` 경로; 지정하면 자동 감지보다 우선 |
+| `STRATA_API_KEY` | 없음 | 자동 감지 시 모델 목록 조회에 사용할 API 키 |
 | `STRATA_HOST` | `127.0.0.1` | Strata 서버 주소 |
 | `STRATA_PORT` | `8070` | Strata 서버 포트 |
 | `PROXY_HOST` | `127.0.0.1` | 프록시 수신 주소 |
